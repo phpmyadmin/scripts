@@ -122,6 +122,7 @@ Three migrations run on the first start, and 0.30 builds two indexes before the 
 - 0.33 changes `RUSTRAK_BOOTSTRAP_TOKEN` to be the token itself, 40 hex characters, printed once and never again. This stack does not set it.
 - 0.34 adds plugins, which need **server egress** to fetch the registry. Kept off here.
 - 0.35 auto-resolves issues on release.
+- 0.36 adds a built-in MCP server at `/mcp`. It is off until someone turns it on in **Settings → AI assistants (MCP)**, and `/mcp` answers 404 until then, which is the state here. Enabling it needs `DASHBOARD_URL` or `PUBLIC_URL` for its OAuth sign-in; we have one host, so `PUBLIC_URL` covers it. Plugin public files, when plugins are used, are served on `PUBLIC_URL`.
 
 ### From 0.26 or older (0.27 is breaking)
 
