@@ -17,8 +17,8 @@ services:
     # networks, which stop TCP but not DNS lookups.
     dns:
       - 127.0.0.1
-    # postgres:16-alpine, last-checked-at 2026-11-17
-    image: postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+    # postgres:16-alpine, last-checked-at 2026-11-30
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # Image's own postgres user; the bind mount must be owned by uid 70.
     user: "70:70"
     read_only: true
@@ -49,8 +49,8 @@ services:
     <<: *hardening
     dns:
       - 127.0.0.1
-    # rustrak/rustrak-server:v0.28.0-postgres, last-checked-at 2026-11-17
-    image: rustrak/rustrak-server:v0.28.0-postgres@sha256:5e30133c93c6b24c25a1731f05f9089163367712cf42ee6053e148cee433e949
+    # rustrak/rustrak-server:v0.35.0-postgres, last-checked-at 2026-11-30
+    image: rustrak/rustrak-server:v0.35.0-postgres@sha256:f65c3adf74108f510bc0f106ac83b0add37956d0c09ede15989986a33fc1d13b
     # distroless, already USER nonroot; repeated so the intent survives a base
     # image change.
     user: "65532:65532"
@@ -76,6 +76,10 @@ services:
       SSL_PROXY: "${COOKIE_SESSION_SECURE:-true}"
       # "email:password"; read once, while the users table is empty.
       CREATE_SUPERUSER: "${CREATE_SUPERUSER:-}"
+      # Projects declared in rustrak.toml and reconciled at every start; the
+      # file must exist or the server refuses to start. Its superuser block
+      # stays out of it, so CREATE_SUPERUSER above is the only one.
+      RUSTRAK_CONFIG: /etc/rustrak/rustrak.toml
       # Names read by the image.
       RUSTRAK_TELEMETRY: "off"
       DO_NOT_TRACK: "1"
@@ -84,6 +88,10 @@ services:
       # HTTP(S)_PROXY. No such channel here, so keep it off; set "on" only to
       # alert to an internal Mattermost, n8n or the like.
       RUSTRAK_ALERTS_ALLOW_PRIVATE_NETWORKS: "off"
+      # 0.34 plugins. The server fetches the registry itself, which this stack
+      # cannot do, so only installing from a .rtp file is left. Packages live
+      # in /data/plugins, inside the volume.
+      RUSTRAK_PLUGIN_REGISTRY: "off"
       # Email alerts through the exim relay on the internal network.
       SMTP_HOST: smtp
       SMTP_PORT: "25"
@@ -95,6 +103,7 @@ services:
       SOURCEMAP_STORAGE_PATH: /data/sourcemaps
     volumes:
      - ${SENTRY_DATA_VOLUME}:/data
+     - ./rustrak.toml:/etc/rustrak/rustrak.toml:ro
     networks:
       - db
       - mail
@@ -108,8 +117,8 @@ services:
   # to the internet: postgres and sentry answer on `mail`, and never dial out.
   smtp:
     <<: *hardening
-    # tianon/exim4, last-checked-at 2026-11-17
-    image: tianon/exim4@sha256:c91ae2da0135713b1a70662502a2e76e0df7306bb2c366659787ce85c9d242d0
+    # tianon/exim4, last-checked-at 2026-11-30
+    image: tianon/exim4@sha256:ade60f8f35cc603f0059d5f688aa19b9eb78807944bf55965f7674f9b13268bc
     # The HELO name exim sends; it must be a name that resolves to this host.
     hostname: ${SMTP_HELO_HOSTNAME:?set SMTP_HELO_HOSTNAME in .env}
     # The entrypoint starts as root and drops to Debian-exim for delivery,
@@ -144,8 +153,8 @@ services:
   #   docker compose --profile init run --rm init
   init:
     profiles: ["init"]
-    # postgres:16-alpine, last-checked-at 2026-11-17
-    image: postgres:16-alpine@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+    # postgres:16-alpine, last-checked-at 2026-11-30
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     user: "0:0"
     entrypoint: sh
     command:

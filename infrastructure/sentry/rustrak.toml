@@ -1,0 +1,24 @@
+# Projects this instance is meant to have, reconciled at every start (0.33+).
+# Mounted read-only at /etc/rustrak/rustrak.toml and pointed to by
+# RUSTRAK_CONFIG. Field reference:
+#   https://rustrak.dev/configuration/bootstrap-file
+#
+# No secrets here: the owner's password stays in CREATE_SUPERUSER (.env), and
+# the project key is optional — see the note under [[bootstrap.projects]].
+# Any unknown section or field stops the server, so a typo is not ignored.
+
+[[bootstrap.projects]]
+id = 1
+name = "phpMyAdmin"
+slug = "phpmyadmin"
+platform = "php"
+# Error reporting only: no scheduled check-ins, no AI agent spans. Add "logs"
+# or "performance" here to drop those too; "issues" cannot be disabled.
+disabled_products = ["crons", "agents"]
+
+# sentry_key is left out, so an existing project keeps the key it has and a
+# fresh instance gets a random one. To pin the DSN across rebuilds, paste the
+# key the dashboard shows for the project:
+#   sentry_key = "<32 hex characters>"
+# The server refuses to start if it differs from the stored one, by design: a
+# wrong key would silently cut off every client.

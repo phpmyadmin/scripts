@@ -39,13 +39,19 @@ See `MIGRATION.md` §3: add `client_max_body_size` and the plain-HTTP redirect b
 
 ## Projects
 
-Projects → New. The DSN is `https://<key>@<host>/<id>`, where `<host>` is the hostname in `PUBLIC_URL`; ingestion is `POST /api/<id>/envelope/`.
+`rustrak.toml` declares the projects this instance is meant to have, and every start reconciles it: a declared project is created when missing, and its name, platform and disabled products are set to what the file says. An unknown section or field stops the server, so a typo cannot be ignored. The file is mounted read-only at `/etc/rustrak/rustrak.toml` and named by `RUSTRAK_CONFIG`; it must exist, so it lives in this directory and is committed.
+
+It holds no secrets. The owner's password comes from `CREATE_SUPERUSER` (a bootstrap file can carry a superuser instead, but not both), and `sentry_key` is optional: leaving it out keeps whatever key the project already has. To pin the DSN across rebuilds, paste the key the dashboard shows — the server then refuses to start if it ever differs, which is the point, since a wrong key silently cuts off every client.
+
+Projects made in the dashboard still work; the file only manages the ids it names. The DSN is `https://<key>@<host>/<id>`, where `<host>` is the hostname in `PUBLIC_URL`; ingestion is `POST /api/<id>/envelope/`.
 
 Both the legacy `POST /api/<id>/store/` and the envelope endpoint are accepted since 0.26, so the error-reporting server forwards without code changes. `/api/embed/error-page/` is still 404: feedback goes in a `user_report` envelope item, or through `POST /api/0/projects/<org>/<project>/user-feedback/`.
 
 ## Email
 
 Alerts and invitations go through the local `smtp` relay: `smtp:25`, no TLS, on the internal `mail` network. Both `SENTRY_SERVER_EMAIL` (the sender) and `SMTP_HELO_HOSTNAME` (this host's FQDN) are required; compose refuses to start without them.
+
+Since 0.33 an email integration that brings its own SMTP host must resolve to a public address, or the send is refused. Ours uses the server's `SMTP_HOST`, so it is unaffected; a per-integration host would need `RUSTRAK_ALERTS_ALLOW_PRIVATE_NETWORKS=on`.
 
 The queue is a tmpfs, so a message queued while delivery is failing is lost on restart. Add a named volume on `/var/spool/exim4` if that matters. The relay is a plain relay on a trusted network — it accepts mail from anything on `mail`, and only that network.
 
@@ -63,16 +69,9 @@ Then drop the overlay mount and `command:` from `smtp`. Note that receivers weig
 
 ## Turning products off (crons, agents, logs…)
 
-There is **no environment variable and no server-wide switch**: products are a per-project setting, `disabled_products`, editable in **Settings → Data → Products** or by API. Values: `feedback`, `releases`, `performance`, `agents`, `logs`, `crons`. `issues` cannot be turned off (400), and turning `performance` off turns `agents` off too.
+Still **no environment variable and no server-wide switch** since 0.28: products are per project, in `disabled_products`. This stack sets them in `rustrak.toml` (`["crons", "agents"]`), which applies them on every start and is the declarative answer. The dashboard (**Settings → Data → Products**) and the API still work, but a field the file declares wins on the next restart.
 
-`CreateProject` does not accept the field, so a new project has everything on until it is patched:
-
-```sh
-curl -fsS -X PATCH "https://$HOST/api/projects/<id>" \
-  -H "Authorization: Bearer <token>" \
-  -H 'Content-Type: application/json' \
-  -d '{"disabled_products":["crons","agents","logs"]}'
-```
+Values: `feedback`, `releases`, `performance`, `agents`, `logs`, `crons`. `issues` cannot be turned off (400), and turning `performance` off turns `agents` off too. `CreateProject` still does not accept the field, so the REST API alone has no way to declare these at creation — the bootstrap file does.
 
 What turning one off does, verified on the running stack:
 
@@ -84,6 +83,12 @@ What turning one off does, verified on the running stack:
 | `logs`        | log items dropped                                             |
 
 Dropped data is acknowledged like filtered data (the SDK does not retry), and what was already stored stays until retention removes it.
+
+## Plugins
+
+Off: `RUSTRAK_PLUGIN_REGISTRY=off`. With it on, the **server** fetches the registry, and nothing here has egress except the mail relay, so it answers `no plugin registry is configured` and an install returns 502. Turning it on would mean giving `sentry` a route to the internet.
+
+The registry holds one plugin today, `web-traffic` 0.1.0 (cookieless visitors, pages, referrers and campaigns; needs 0.35). Nothing for error tracking, so nothing is lost. Installed packages would live in `/data/plugins`, inside the volume, and so inside the backup.
 
 ## Security
 
@@ -107,6 +112,16 @@ Set `SENTRY_DATA_VOLUME` aside too (source maps). Restore with `psql -U sentry s
 ## Upgrade
 
 Change the tag and digest of `sentry`, update its `last-checked-at` in `compose.yml`, then `docker compose up -d`. Take a dump first. Migrations run at startup, before the port opens.
+
+### From 0.28 or older (0.29 to 0.34)
+
+Three migrations run on the first start, and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
+
+- 0.30 reads transactions and spans over **90 days at most**, and caps `total_count` at **1000**. Both are silent to the API: a wider query is narrowed, a bigger total is reported as 1000.
+- 0.33 declares projects in a bootstrap file (`RUSTRAK_CONFIG`, see Projects above) and confines email integrations with their own SMTP host to public addresses.
+- 0.33 changes `RUSTRAK_BOOTSTRAP_TOKEN` to be the token itself, 40 hex characters, printed once and never again. This stack does not set it.
+- 0.34 adds plugins, which need **server egress** to fetch the registry. Kept off here.
+- 0.35 auto-resolves issues on release.
 
 ### From 0.26 or older (0.27 is breaking)
 
