@@ -69,9 +69,9 @@ Then drop the overlay mount and `command:` from `smtp`. Note that receivers weig
 
 ## Turning products off (crons, agents, logs…)
 
-Still **no environment variable and no server-wide switch** since 0.28: products are per project, in `disabled_products`. This stack sets them in `rustrak.toml` (`["crons", "agents"]`), which applies them on every start and is the declarative answer. The dashboard (**Settings → Data → Products**) and the API still work, but a field the file declares wins on the next restart.
+Still **no environment variable and no server-wide switch** since 0.28: products are per project, in `disabled_products`. This stack sets them in `rustrak.toml` (`["crons", "agents", "metrics"]`), which applies them on every start and is the declarative answer. The dashboard (**Settings → Data → Products**) and the API still work, but a field the file declares wins on the next restart.
 
-Values: `feedback`, `releases`, `performance`, `agents`, `logs`, `crons`. `issues` cannot be turned off (400), and turning `performance` off turns `agents` off too. `CreateProject` still does not accept the field, so the REST API alone has no way to declare these at creation — the bootstrap file does.
+Values: `feedback`, `releases`, `performance`, `agents`, `logs`, `metrics`, `crons`. `issues` cannot be turned off (400), and turning `performance` off turns `agents` off too. `CreateProject` still does not accept the field, so the REST API alone has no way to declare these at creation — the bootstrap file does.
 
 What turning one off does, verified on the running stack:
 
@@ -81,6 +81,7 @@ What turning one off does, verified on the running stack:
 | `agents`      | transaction still stored, its AI spans dropped                |
 | `performance` | whole transactions and their spans dropped                    |
 | `logs`        | log items dropped                                             |
+| `metrics`     | `trace_metric` items dropped, no metric or monitor created    |
 
 Dropped data is acknowledged like filtered data (the SDK does not retry), and what was already stored stays until retention removes it.
 
@@ -100,7 +101,7 @@ Verified on the running stack:
 - All four networks are plain bridges; `db`, `mail` and `front` disable masquerading, so outbound packets keep their private source address and get no answer. `postgres` and `sentry` also set `dns: 127.0.0.1`, which stops Docker's resolver forwarding external names upstream; peer names still resolve.
 - `egress` is the only network with NAT, and `smtp` is its only member. The relay keeps the default resolver, because MX lookups need it.
 - The consequence of using bridges rather than `internal: true`: a sealed container still has a default route to the host, so its packets are emitted and then dropped for want of NAT. Add `internal: true` to `db` and `mail` if you want no route at all; the cost is that it cannot be mixed with a published port on the same network.
-- `sentry` publishes the only port. Telemetry, `DO_NOT_TRACK` and metrics off; `/metrics` returns 404.
+- `sentry` publishes the only port. Telemetry, `DO_NOT_TRACK` and `RUSTRAK_METRICS` off, so the Prometheus `/metrics` endpoint returns 404 — unrelated to the `metrics` product above, which is application metrics sent by SDKs.
 - `postgres` runs without `chown`/`fowner`/`dac_override`: the bind mount is pre-chowned by the `init` profile instead.
 
 ## Backup
@@ -115,9 +116,11 @@ Set `SENTRY_DATA_VOLUME` aside too (source maps). Restore with `psql -U sentry s
 
 Change the tag and digest of `sentry`, update its `last-checked-at` in `compose.yml`, then `docker compose up -d`. Take a dump first. Migrations run at startup, before the port opens.
 
-### From 0.28 or older (0.29 to 0.37)
+The image and `rustrak.toml` move together: the file is validated against the release reading it, so a product a release does not know is a startup error, not a warning. Rolling back to 0.37 with a file listing `metrics` gives `/etc/rustrak/rustrak.toml: line 18 (disabled_products): unknown variant 'metrics', expected one of …` and the container restarts on loop. Revert `rustrak.toml` with the image, or a rollback that should have worked will not start.
 
-Every migration from 0.29 to 0.37 runs on the first start (29 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
+### From 0.28 or older (0.29 to 0.38)
+
+Every migration from 0.29 to 0.38 runs on the first start (33 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
 
 - 0.30 reads transactions and spans over **90 days at most**, and caps `total_count` at **1000**. Both are silent to the API: a wider query is narrowed, a bigger total is reported as 1000.
 - 0.33 declares projects in a bootstrap file (`RUSTRAK_CONFIG`, see Projects above) and confines email integrations with their own SMTP host to public addresses.
@@ -127,6 +130,7 @@ Every migration from 0.29 to 0.37 runs on the first start (29 of them), and 0.30
 - 0.36 adds a built-in MCP server at `/mcp`. It is off until someone turns it on in **Settings → AI assistants (MCP)**, and `/mcp` answers 404 until then, which is the state here. Enabling it needs `DASHBOARD_URL` or `PUBLIC_URL` for its OAuth sign-in; we have one host, so `PUBLIC_URL` covers it. Plugin public files, when plugins are used, are served on `PUBLIC_URL`.
 - 0.36.1 rebuilds the issue index the performance list reads, so the first start can take a while on a large database, for the same reason as 0.30. It also makes alert channel secrets write-only: the API returns a placeholder instead of the stored value, and sending that placeholder back on an update keeps what is stored. Only the fields a provider marks as secret are replaced — for email that is `smtp_password` — so a credential kept under any other key comes back in plain text.
 - 0.37 adds uptime monitors, which request a URL on a schedule from the `sentry` container and can reach private addresses. Its four migrations are additive. `uptime` is not a `disabled_products` value, so there is nothing to switch off; they only exist once one is created. A monitor on a public URL would always report down here, for the same reason the plugin registry cannot be fetched. Cron check-ins move to the Storage page's retention, and each monitor keeps its newest 720.
+- 0.38 adds application metrics (`trace_metric` items) and its `metrics` product. Add it to `disabled_products` in the same change as the image, and note that the older release then refuses the file, so a rollback reverts both. N+1 query detection is on by default but only runs when a transaction's performance issues are read, and this project stores no transactions, so the `RUSTRAK_N_PLUS_ONE_*` thresholds are left at their defaults. Two-factor sign-in is per user, off until enabled, and writes to the account's email when it changes — our relay covers that. `OIDC_TRUST_PROVIDER_MFA` only matters with SSO.
 
 ### From 0.26 or older (0.27 is breaking)
 

@@ -49,8 +49,8 @@ services:
     <<: *hardening
     dns:
       - 127.0.0.1
-    # rustrak/rustrak-server:v0.37.0-postgres, last-checked-at 2026-12-04
-    image: rustrak/rustrak-server:v0.37.0-postgres@sha256:b56629f0d9a93c6d7affb03abdfd1fa9b105c0cd75aa31daf3040a9c79e48892
+    # rustrak/rustrak-server:v0.38.0-postgres, last-checked-at 2026-12-04
+    image: rustrak/rustrak-server:v0.38.0-postgres@sha256:34acddbdb19d4a82a0041312c28095c2b3ee0115ff0e73908c8db4441176f353
     # distroless, already USER nonroot; repeated so the intent survives a base
     # image change.
     user: "65532:65532"

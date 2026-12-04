@@ -12,9 +12,10 @@ id = 1
 name = "phpMyAdmin"
 slug = "phpmyadmin"
 platform = "php"
-# Error reporting only: no scheduled check-ins, no AI agent spans. Add "logs"
-# or "performance" here to drop those too; "issues" cannot be disabled.
-disabled_products = ["crons", "agents"]
+# Error reporting only: no scheduled check-ins, no AI agent spans, no
+# application metrics ("trace_metric" items, 0.38+). Add "logs" or
+# "performance" here to drop those too; "issues" cannot be disabled.
+disabled_products = ["crons", "agents", "metrics"]
 
 # sentry_key is left out, so an existing project keeps the key it has and a
 # fresh instance gets a random one. To pin the DSN across rebuilds, paste the
