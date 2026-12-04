@@ -86,7 +86,9 @@ Dropped data is acknowledged like filtered data (the SDK does not retry), and wh
 
 ## Plugins
 
-Off: `RUSTRAK_PLUGIN_REGISTRY=off`. With it on, the **server** fetches the registry, and nothing here has egress except the mail relay, so it answers `no plugin registry is configured` and an install returns 502. Turning it on would mean giving `sentry` a route to the internet.
+Off: `RUSTRAK_PLUGIN_REGISTRY=off`. The **server** is the one that fetches the registry, and nothing here has egress except the mail relay, so leaving it on would only produce `the registry could not be read: …` — turning it on means giving `sentry` a route to the internet.
+
+Off does not remove the page: Settings › Plugins stays in the dashboard, and an owner sees `The plugin registry is not available: no plugin registry is configured` where the published list would be. Installing from a file still works; there is no switch that hides the page.
 
 The registry holds one plugin today, `web-traffic` 0.1.0 (cookieless visitors, pages, referrers and campaigns; needs 0.35). Nothing for error tracking, so nothing is lost. Installed packages would live in `/data/plugins`, inside the volume, and so inside the backup.
 
@@ -113,9 +115,9 @@ Set `SENTRY_DATA_VOLUME` aside too (source maps). Restore with `psql -U sentry s
 
 Change the tag and digest of `sentry`, update its `last-checked-at` in `compose.yml`, then `docker compose up -d`. Take a dump first. Migrations run at startup, before the port opens.
 
-### From 0.28 or older (0.29 to 0.36)
+### From 0.28 or older (0.29 to 0.37)
 
-Three migrations run on the first start, and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
+Every migration from 0.29 to 0.37 runs on the first start (29 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
 
 - 0.30 reads transactions and spans over **90 days at most**, and caps `total_count` at **1000**. Both are silent to the API: a wider query is narrowed, a bigger total is reported as 1000.
 - 0.33 declares projects in a bootstrap file (`RUSTRAK_CONFIG`, see Projects above) and confines email integrations with their own SMTP host to public addresses.
@@ -124,6 +126,7 @@ Three migrations run on the first start, and 0.30 builds two indexes before the 
 - 0.35 auto-resolves issues on release.
 - 0.36 adds a built-in MCP server at `/mcp`. It is off until someone turns it on in **Settings → AI assistants (MCP)**, and `/mcp` answers 404 until then, which is the state here. Enabling it needs `DASHBOARD_URL` or `PUBLIC_URL` for its OAuth sign-in; we have one host, so `PUBLIC_URL` covers it. Plugin public files, when plugins are used, are served on `PUBLIC_URL`.
 - 0.36.1 rebuilds the issue index the performance list reads, so the first start can take a while on a large database, for the same reason as 0.30. It also makes alert channel secrets write-only: the API returns a placeholder instead of the stored value, and sending that placeholder back on an update keeps what is stored. Only the fields a provider marks as secret are replaced — for email that is `smtp_password` — so a credential kept under any other key comes back in plain text.
+- 0.37 adds uptime monitors, which request a URL on a schedule from the `sentry` container and can reach private addresses. Its four migrations are additive. `uptime` is not a `disabled_products` value, so there is nothing to switch off; they only exist once one is created. A monitor on a public URL would always report down here, for the same reason the plugin registry cannot be fetched. Cron check-ins move to the Storage page's retention, and each monitor keeps its newest 720.
 
 ### From 0.26 or older (0.27 is breaking)
 
