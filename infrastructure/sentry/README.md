@@ -91,7 +91,7 @@ Off: `RUSTRAK_PLUGIN_REGISTRY=off`. The **server** is the one that fetches the r
 
 Off does not remove the page: Settings › Plugins stays in the dashboard, and an owner sees `The plugin registry is not available: no plugin registry is configured` where the published list would be. Installing from a file still works; there is no switch that hides the page.
 
-The registry holds one plugin today, `web-traffic` 0.1.0 (cookieless visitors, pages, referrers and campaigns; needs 0.35). Nothing for error tracking, so nothing is lost. Installed packages would live in `/data/plugins`, inside the volume, and so inside the backup.
+The registry holds one plugin today, `web-traffic` 0.1.0 (cookieless visitors, pages, referrers and campaigns; needs 0.34). Nothing for error tracking, so nothing is lost. Installed packages would live in `/data/plugins`, inside the volume, and so inside the backup.
 
 ## Security
 
