@@ -55,9 +55,11 @@ Since 0.33 an email integration that brings its own SMTP host must resolve to a 
 
 The queue is a tmpfs, so a message queued while delivery is failing is lost on restart. Add a named volume on `/var/spool/exim4` if that matters. The relay is a plain relay on a trusted network — it accepts mail from anything on `mail`, and only that network.
 
-### IPv4 only
+### IPv4 only, and no STARTTLS
 
 The relay resolves IPv4 only (`exim/ipv4-only.conf`, `dns_ipv4_lookup = *`). exim prefers AAAA records, and `egress` has no IPv6, so every delivery first tried an IPv6 host and logged `Network is unreachable` before falling back.
+
+The same file sets `tls_advertise_hosts` to nothing. The image leaves the option unset and exim's own default is `*`, so the daemon advertised STARTTLS on every EHLO and generated a self-signed certificate per connection, with `No server certificate defined; will use a selfsigned one` at startup. The only client is the server on `mail`, with `SMTP_TLS: none`.
 
 Using the host's IPv6 instead needs all three of:
 
@@ -66,6 +68,43 @@ Using the host's IPv6 instead needs all three of:
 - `enable_ipv6: true` with a ULA subnet on `egress`, so Docker NATs it
 
 Then drop the overlay mount and `command:` from `smtp`. Note that receivers weigh IPv6 senders by forward-confirmed reverse DNS: the address needs a PTR record pointing at `SMTP_HELO_HOSTNAME`, which a sending address needs either way.
+
+### Stopping it
+
+The relay runs as root so its entrypoint can prepare the spool, and the exim daemon it starts runs as `Debian-exim`. Forwarding a stop signal from one uid to the other needs `KILL` in `cap_add`: without it tini exits 1 with `Unexpected error when forwarding signal: 'Operation not permitted'` and the daemon never sees `SIGTERM`.
+
+### Accepted senders
+
+The relay sends as one address and refuses anything else. That address is `SENTRY_SERVER_EMAIL`, passed on the command line as `RELAY_SENDERS`, so the server's `From:` and the relay's allow-list cannot drift apart. Leave it unset and the list is empty, which matches nobody: the relay still starts and denies every message, rather than accepting them all.
+
+Both the envelope sender and the `From:` header must match; a message with a good envelope and a different `From:` is refused, as is one with no `From:`. The check lives in the data ACL (`exim/relay-acl-data`) because the image relays for any peer (`MAIN_RELAY_NETS` is `0.0.0.0/0`) and ends the recipient ACL early with `accept hosts = +relay_from_hosts`, before the local hook would run. So a rejected message has already sent its body.
+
+That default is worth knowing on its own: anything that reaches port 25 can relay through it. In this stack only `sentry` is on `mail`, which is why the sender allow-list is the check that matters.
+
+### Delivery, SPF and DMARC
+
+Whether alerts arrive depends on the sending domain, not on this stack. With a sender whose domain's SPF covers the host, and a PTR record on its address, a production instance passed SPF, DMARC and reverse DNS and scored 9/10 on mail-tester — the missing point is DKIM, which the relay does not sign with.
+
+Testing with an address whose domain does not authorize this host fails instead:
+
+```
+550-5.7.26 Unauthenticated email from <the sender's domain> is not accepted due to
+domain's DMARC policy. ...
+```
+
+So `SENTRY_SERVER_EMAIL` must be an address whose domain's SPF covers the host's sending IP, and that IP must have a PTR record. DKIM is optional; adding it in the relay would recover the last point but means managing a key.
+
+Outbound TLS verifies receiver certificates (`CV=yes` in the log). DANE needs nothing from us: exim is built with it, `dns_dnssec_ok` is on and it looks up TLSA for every host, so a DNSSEC-signed receiver with TLSA records is validated by them instead. It is opportunistic, not required — `hosts_require_dane` is empty — so unsigned receivers fall back to the CA check.
+
+### Testing delivery
+
+```
+./test-email.sh alerts@example.com someone@example.org
+```
+
+Sends one real message per address through the relay, as `SENTRY_SERVER_EMAIL`, and reports what the receiving MX answered for each — `delivered`, `REFUSED`, or `deferred`, taken from the relay's `mainlog`. It writes nothing to the database, so it is safe on the production stack. The exit code is the number of addresses that were not accepted.
+
+Because the message goes through the real config, it also proves the sender allow-list accepts production traffic. A rejected message logs `exim user lost privilege for using -D option` once per delivery: exim re-executes itself as `Debian-exim` and reports the macro it inherited. It is noise, not a failure.
 
 ## Turning products off (crons, agents, logs…)
 

@@ -121,13 +121,18 @@ services:
     image: tianon/exim4@sha256:ade60f8f35cc603f0059d5f688aa19b9eb78807944bf55965f7674f9b13268bc
     # The HELO name exim sends; it must be a name that resolves to this host.
     hostname: ${SMTP_HELO_HOSTNAME:?set SMTP_HELO_HOSTNAME in .env}
-    # The entrypoint starts as root and drops to Debian-exim for delivery,
-    # which needs these and nothing else. Port 25 needs no capability.
+    # The entrypoint starts as root, and the exim daemon it starts runs as
+    # Debian-exim (uid 101): chown/fowner/dac_override for the spool, setgid
+    # and setuid to drop to it, and KILL so tini can pass a stop signal on to a
+    # child whose uid differs from its own — without it tini dies with
+    # "Unexpected error when forwarding signal: 'Operation not permitted'".
+    # Port 25 needs no capability.
     user: "0:0"
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
       - FOWNER
+      - KILL
       - SETGID
       - SETUID
     read_only: true
@@ -136,10 +141,23 @@ services:
       - /var/log/exim4:rw,noexec,nosuid,size=16m
       - /tmp:rw,noexec,nosuid,size=16m
     volumes:
-      # IPv4-only resolution; see the file's own comment.
+      # Resolution and the sender allow-list; see the files' own comments.
       - ./exim/ipv4-only.conf:/etc/exim4/ipv4-only.conf:ro
-    # Same as the image's CMD, with our overlay config.
-    command: ["exim", "-bd", "-v", "-C", "/etc/exim4/ipv4-only.conf"]
+      - ./exim/relay-acl-data:/etc/exim4/relay-acl-data:ro
+      # Exim refuses -C for a config it does not trust when it drops to
+      # Debian-exim, panicking with "exim user lost privilege for using -C
+      # option" on every delivery child while still using the file.
+      - ./exim/trusted-configs:/etc/exim4/trusted_configs:ro
+    # The image's CMD, with our overlay config. RELAY_SENDERS is the one address
+    # the relay will send as, taken from the same variable that sets the
+    # server's From: — one source, no second file to keep in sync.
+    command:
+      - exim
+      - -bd
+      - -v
+      - -C
+      - /etc/exim4/ipv4-only.conf
+      - -DRELAY_SENDERS=${SENTRY_SERVER_EMAIL:?set SENTRY_SERVER_EMAIL in .env}
     networks:
       - mail
       # Internet access, for delivery only. Default DNS, so MX lookups work.
@@ -157,6 +175,10 @@ services:
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     user: "0:0"
     entrypoint: sh
+    # It only touches the two bind mounts, so it gets no network at all. Without
+    # this, compose creates a default network for the one-shot and the address
+    # pool has to hold one more.
+    network_mode: "none"
     command:
       - -c
       - >-
