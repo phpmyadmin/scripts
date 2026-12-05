@@ -34,7 +34,7 @@ services:
       start_period: 10s
     environment:
       POSTGRES_USER: sentry
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
       POSTGRES_DB: sentry
       POSTGRES_INITDB_ARGS: --data-checksums
     volumes:
@@ -68,7 +68,7 @@ services:
       # or "?" in it breaks parsing with "invalid port number". Use hex.
       DATABASE_URL: "postgres://sentry:${POSTGRES_PASSWORD}@postgres:5432/sentry"
       # 64 bytes minimum; carried by the Sentry-era variable name.
-      SESSION_SECRET_KEY: "${SENTRY_SECRET_KEY}"
+      SESSION_SECRET_KEY: "${SENTRY_SECRET_KEY:?set SENTRY_SECRET_KEY in .env}"
       PUBLIC_URL: "${PUBLIC_URL:?set PUBLIC_URL in .env}"
       # The binary reads SSL_PROXY and only marks the session cookie Secure
       # (it also makes SESSION_SECRET_KEY mandatory). Named here for what it
