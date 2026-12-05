@@ -121,12 +121,11 @@ services:
     image: tianon/exim4@sha256:ade60f8f35cc603f0059d5f688aa19b9eb78807944bf55965f7674f9b13268bc
     # The HELO name exim sends; it must be a name that resolves to this host.
     hostname: ${SMTP_HELO_HOSTNAME:?set SMTP_HELO_HOSTNAME in .env}
-    # The entrypoint starts as root, and the exim daemon it starts runs as
-    # Debian-exim (uid 101): chown/fowner/dac_override for the spool, setgid
-    # and setuid to drop to it, and KILL so tini can pass a stop signal on to a
-    # child whose uid differs from its own — without it tini dies with
-    # "Unexpected error when forwarding signal: 'Operation not permitted'".
-    # Port 25 needs no capability.
+    # The entrypoint starts as root; the daemon it starts runs as Debian-exim
+    # (uid 101). chown/fowner/dac_override for the spool, setgid and setuid to
+    # drop to it, and KILL so tini can signal a child of another uid. Without
+    # KILL, tini exits with "Unexpected error when forwarding signal: 'Operation
+    # not permitted'". Port 25 needs no capability.
     user: "0:0"
     cap_add:
       - CHOWN
@@ -141,16 +140,15 @@ services:
       - /var/log/exim4:rw,noexec,nosuid,size=16m
       - /tmp:rw,noexec,nosuid,size=16m
     volumes:
-      # Resolution and the sender allow-list; see the files' own comments.
+      # Resolution and the sender allow-list; the files explain themselves.
       - ./exim/ipv4-only.conf:/etc/exim4/ipv4-only.conf:ro
       - ./exim/relay-acl-data:/etc/exim4/relay-acl-data:ro
-      # Exim refuses -C for a config it does not trust when it drops to
-      # Debian-exim, panicking with "exim user lost privilege for using -C
-      # option" on every delivery child while still using the file.
+      # Without this, every delivery child of the root-started daemon panics
+      # with "exim user lost privilege for using -C option" while still using
+      # the file: exim will not trust a config Debian-exim does not list.
       - ./exim/trusted-configs:/etc/exim4/trusted_configs:ro
-    # The image's CMD, with our overlay config. RELAY_SENDERS is the one address
-    # the relay will send as, taken from the same variable that sets the
-    # server's From: — one source, no second file to keep in sync.
+    # The image's CMD, with our overlay config. RELAY_SENDERS is the address the
+    # relay may send as, from the same variable that sets the server's From:.
     command:
       - exim
       - -bd

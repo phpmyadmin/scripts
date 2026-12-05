@@ -1,20 +1,17 @@
 # Included by acl_check_data, which runs once the body has arrived.
 #
-# The recipient ACL cannot do this: the image relays for any peer
-# (MAIN_RELAY_NETS is 0.0.0.0/0) and accepts such a client with an early
-# `accept hosts = +relay_from_hosts`, which ends acl_check_rcpt before the local
-# hook further down would run. acl_check_data is reached for every message, and
-# both the envelope sender and the headers are still there, so both checks live
-# here. The cost is that a rejected message has already sent its body.
+# Not the recipient ACL: the image relays for any peer (MAIN_RELAY_NETS is
+# 0.0.0.0/0) and ends acl_check_rcpt early with `accept hosts = +relay_from_hosts`,
+# before a local hook would run. Cost of using the data ACL: a rejected message
+# has already sent its body.
 #
-# Both denials say the same thing on purpose: a different answer per failure
+# Both denials say the same thing on purpose. A different answer per failure
 # would tell a prober which half matched.
 deny    !senders = RELAY_SENDERS
         !condition = ${if eq{$sender_address}{}{yes}{no}}
         message = This relay only sends mail as RELAY_SENDERS
 
 # The envelope sender can be one address while From: shows another — that is
-# what a phishing relay looks like. A message with no From: does not match and
-# is refused too.
+# what a phishing relay looks like. No From: does not match, so it is refused too.
 deny    condition = ${if match_address{${address:$header_from:}}{RELAY_SENDERS}{no}{yes}}
         message = This relay only sends mail as RELAY_SENDERS
