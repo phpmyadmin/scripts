@@ -162,9 +162,9 @@ Change the tag and digest of `sentry`, update its `last-checked-at` in `compose.
 
 The image and `rustrak.toml` move together: the file is validated against the release reading it, so a product a release does not know is a startup error, not a warning. Rolling back to 0.37 with a file listing `metrics` gives `/etc/rustrak/rustrak.toml: line 18 (disabled_products): unknown variant 'metrics', expected one of …` and the container restarts on loop. Revert `rustrak.toml` with the image, or a rollback that should have worked will not start.
 
-### From 0.28 or older (0.29 to 0.38)
+### From 0.28 or older (0.29 to 0.38.1)
 
-Every migration from 0.29 to 0.38 runs on the first start (33 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
+Every migration from 0.29 to 0.38.1 runs on the first start (34 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
 
 - 0.30 reads transactions and spans over **90 days at most**, and caps `total_count` at **1000**. Both are silent to the API: a wider query is narrowed, a bigger total is reported as 1000.
 - 0.33 declares projects in a bootstrap file (`RUSTRAK_CONFIG`, see Projects above) and confines email integrations with their own SMTP host to public addresses.
@@ -175,6 +175,7 @@ Every migration from 0.29 to 0.38 runs on the first start (33 of them), and 0.30
 - 0.36.1 rebuilds the issue index the performance list reads, so the first start can take a while on a large database, for the same reason as 0.30. It also makes alert channel secrets write-only: the API returns a placeholder instead of the stored value, and sending that placeholder back on an update keeps what is stored. Only the fields a provider marks as secret are replaced — for email that is `smtp_password` — so a credential kept under any other key comes back in plain text.
 - 0.37 adds uptime monitors, which request a URL on a schedule from the `sentry` container and can reach private addresses. Its four migrations are additive. `uptime` is not a `disabled_products` value, so there is nothing to switch off; they only exist once one is created. A monitor on a public URL would always report down here, for the same reason the plugin registry cannot be fetched. Cron check-ins move to the Storage page's retention, and each monitor keeps its newest 720.
 - 0.38 adds application metrics (`trace_metric` items) and its `metrics` product. Add it to `disabled_products` in the same change as the image, and note that the older release then refuses the file, so a rollback reverts both. N+1 query detection is on by default but only runs when a transaction's performance issues are read, and this project stores no transactions, so the `RUSTRAK_N_PLUS_ONE_*` thresholds are left at their defaults. Two-factor sign-in is per user, off until enabled, and writes to the account's email when it changes — our relay covers that. `OIDC_TRUST_PROVIDER_MFA` only matters with SSO.
+- 0.38.1 puts a `HEALTHCHECK` in the image: `/app/rustrak healthcheck`, every 30 s, 30 s start period, 3 retries. Our compose declares none for `sentry`, so Docker now uses that one and `docker compose ps` reports health. Consequence worth knowing on an upgrade: a start long enough to build indexes passes 30 s + 3 × 30 s and is then shown as `unhealthy` while it is working normally. Do not restart it — that is the "do not restart midway" case from 0.27. Its one migration is additive. Forwarding to another Sentry DSN is off: `RUSTRAK_ALERTS_ALLOW_PRIVATE_NETWORKS` is off and this stack has no egress.
 
 ### From 0.26 or older (0.27 is breaking)
 

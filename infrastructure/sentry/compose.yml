@@ -17,7 +17,7 @@ services:
     # networks, which stop TCP but not DNS lookups.
     dns:
       - 127.0.0.1
-    # postgres:16-alpine, last-checked-at 2026-12-04
+    # postgres:16-alpine, last-checked-at 2026-12-06
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # Image's own postgres user; the bind mount must be owned by uid 70.
     user: "70:70"
@@ -49,8 +49,8 @@ services:
     <<: *hardening
     dns:
       - 127.0.0.1
-    # rustrak/rustrak-server:v0.38.0-postgres, last-checked-at 2026-12-04
-    image: rustrak/rustrak-server:v0.38.0-postgres@sha256:34acddbdb19d4a82a0041312c28095c2b3ee0115ff0e73908c8db4441176f353
+    # rustrak/rustrak-server:v0.38.1-postgres, last-checked-at 2026-12-06
+    image: rustrak/rustrak-server:v0.38.1-postgres@sha256:aa77669aca68eec4dff7bea7d1a2b7925e35be4a556069e7da1c26186a2073c0
     # distroless, already USER nonroot; repeated so the intent survives a base
     # image change.
     user: "65532:65532"
@@ -117,7 +117,7 @@ services:
   # to the internet: postgres and sentry answer on `mail`, and never dial out.
   smtp:
     <<: *hardening
-    # tianon/exim4, last-checked-at 2026-12-04
+    # tianon/exim4, last-checked-at 2026-12-06
     image: tianon/exim4@sha256:ade60f8f35cc603f0059d5f688aa19b9eb78807944bf55965f7674f9b13268bc
     # The HELO name exim sends; it must be a name that resolves to this host.
     hostname: ${SMTP_HELO_HOSTNAME:?set SMTP_HELO_HOSTNAME in .env}
@@ -169,7 +169,7 @@ services:
   #   docker compose --profile init run --rm init
   init:
     profiles: ["init"]
-    # postgres:16-alpine, last-checked-at 2026-12-04
+    # postgres:16-alpine, last-checked-at 2026-12-06
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     user: "0:0"
     entrypoint: sh
