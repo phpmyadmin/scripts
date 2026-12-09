@@ -158,11 +158,24 @@ Set `SENTRY_DATA_VOLUME` aside too (source maps). Restore with `psql -U sentry s
 
 ## Upgrade
 
-Change the tag and digest of `sentry`, update its `last-checked-at` in `compose.yml`, then `docker compose up -d`. Take a dump first. Migrations run at startup, before the port opens.
+### Doing an upgrade
 
-The image and `rustrak.toml` move together: the file is validated against the release reading it, so a product a release does not know is a startup error, not a warning. Rolling back to 0.37 with a file listing `metrics` gives `/etc/rustrak/rustrak.toml: line 18 (disabled_products): unknown variant 'metrics', expected one of …` and the container restarts on loop. Revert `rustrak.toml` with the image, or a rollback that should have worked will not start.
+```sh
+git ls-remote --tags https://github.com/rustrak/rustrak | sed 's#.*refs/tags/##' | sort -V | tail -3
+docker buildx imagetools inspect rustrak/rustrak-server:vX.Y.Z-postgres   # the index digest to pin
+```
 
-### From 0.28 or older (0.29 to 0.38.1)
+1. Read `git diff --stat vOLD vNEW -- apps/server/migrations` and the release notes. Ask one question of each migration: does it only add? One that rewrites a table inherits the "do not restart midway, allow a long start" rule of 0.27 and 0.30.
+2. Pin the tag **and** its index digest in `compose.yml`, and set `last-checked-at` on that line to the day it was checked. The digest is what makes the pin immutable; a tag can be repushed.
+3. `docker pull` the tag and compare the digest Docker prints with the one pinned. A difference means the pin is wrong or the tag moved.
+4. `sh verify-upgrade.sh vOLD-postgres`. It seeds a throwaway stack on the old tag, ingests events, repins to what `compose.yml` holds, and asserts on the new release: migrations ran, nothing logged an error, the bootstrap file was read, the old account still signs in, the session cookie name is unchanged, project id, key and dsn are intact, `disabled_products` kept what it had, no event was lost, the new endpoints answer. It prints `UPGRADE CHECK PASSED` or names the check that failed, and touches neither the real stack nor the real data.
+5. `sh verify.sh`. It builds a throwaway stack from the committed files and asserts capabilities, read-only rootfs, network isolation, ingestion, dashboard, SMTP, health, and the exchange with `exim`.
+6. Dump, `docker compose up -d`, then read the startup log until the port answers. Migrations run before it opens, and the image's own healthcheck reports `unhealthy` while a long one is working (see 0.38.1).
+7. On a large table, `VACUUM (ANALYZE) events;` after a major.
+
+`rustrak.toml` moves with the image: the file is validated against the release reading it, so a product a release does not know is a startup error, not a warning. Rolling back to 0.37 with a file listing `metrics` gives `/etc/rustrak/rustrak.toml: line 18 (disabled_products): unknown variant 'metrics', expected one of …` and the container restarts on loop. Revert `rustrak.toml` with the image, or a rollback that should have worked will not start.
+
+### From 0.28 or older (0.29 to 0.38.2)
 
 Every migration from 0.29 to 0.38.1 runs on the first start (34 of them), and 0.30 builds two indexes before the port opens — 154 s on 42M spans in upstream's benchmark. The "do not restart midway, allow a long start" rule from 0.27 applies. Run `VACUUM (ANALYZE) events;` afterwards.
 
@@ -176,6 +189,7 @@ Every migration from 0.29 to 0.38.1 runs on the first start (34 of them), and 0.
 - 0.37 adds uptime monitors, which request a URL on a schedule from the `sentry` container and can reach private addresses. Its four migrations are additive. `uptime` is not a `disabled_products` value, so there is nothing to switch off; they only exist once one is created. A monitor on a public URL would always report down here, for the same reason the plugin registry cannot be fetched. Cron check-ins move to the Storage page's retention, and each monitor keeps its newest 720.
 - 0.38 adds application metrics (`trace_metric` items) and its `metrics` product. Add it to `disabled_products` in the same change as the image, and note that the older release then refuses the file, so a rollback reverts both. N+1 query detection is on by default but only runs when a transaction's performance issues are read, and this project stores no transactions, so the `RUSTRAK_N_PLUS_ONE_*` thresholds are left at their defaults. Two-factor sign-in is per user, off until enabled, and writes to the account's email when it changes — our relay covers that. `OIDC_TRUST_PROVIDER_MFA` only matters with SSO.
 - 0.38.1 puts a `HEALTHCHECK` in the image: `/app/rustrak healthcheck`, every 30 s, 30 s start period, 3 retries. Our compose declares none for `sentry`, so Docker now uses that one and `docker compose ps` reports health. Consequence worth knowing on an upgrade: a start long enough to build indexes passes 30 s + 3 × 30 s and is then shown as `unhealthy` while it is working normally. Do not restart it — that is the "do not restart midway" case from 0.27. Its one migration is additive. Forwarding to another Sentry DSN is off: `RUSTRAK_ALERTS_ALLOW_PRIVATE_NETWORKS` is off and this stack has no egress.
+- 0.38.2 lets plugins subscribe to core events, delivered from a queue with a bounded per-event retry budget. Its one migration (`plugin_deliveries`) only adds a table, and the queue stays empty because plugins are off here. SSO accounts can be created before their first sign-in (`POST /api/team`, `users:create`); with OIDC unset it answers 400, as `OidcState::disabled()` is always registered, so no route breaks when SSO is off. ELF debug files now symbolicate Linux and Android NDK native events — storage only, nothing to turn on. The dashboard draws the ANSI colours a log line carries and keeps the selected time window across pages, and a Korean locale is added. `serde_json` goes to 1.0.157 for RUSTSEC-2026-0649, which is the reason not to stay on 0.38.1.
 
 ### From 0.26 or older (0.27 is breaking)
 
