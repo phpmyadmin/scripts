@@ -166,12 +166,13 @@ docker buildx imagetools inspect rustrak/rustrak-server:vX.Y.Z-postgres   # the 
 ```
 
 1. Read `git diff --stat vOLD vNEW -- apps/server/migrations` and the release notes. Ask one question of each migration: does it only add? One that rewrites a table inherits the "do not restart midway, allow a long start" rule of 0.27 and 0.30.
-2. Pin the tag **and** its index digest in `compose.yml`, and set `last-checked-at` on that line to the day it was checked. The digest is what makes the pin immutable; a tag can be repushed.
-3. `docker pull` the tag and compare the digest Docker prints with the one pinned. A difference means the pin is wrong or the tag moved.
-4. `sh verify-upgrade.sh vOLD-postgres`. It seeds a throwaway stack on the old tag, ingests events, repins to what `compose.yml` holds, and asserts on the new release: migrations ran, nothing logged an error, the bootstrap file was read, the old account still signs in, the session cookie name is unchanged, project id, key and dsn are intact, `disabled_products` kept what it had, no event was lost, the new endpoints answer. It prints `UPGRADE CHECK PASSED` or names the check that failed, and touches neither the real stack nor the real data.
-5. `sh verify.sh`. It builds a throwaway stack from the committed files and asserts capabilities, read-only rootfs, network isolation, ingestion, dashboard, SMTP, health, and the exchange with `exim`.
-6. Dump, `docker compose up -d`, then read the startup log until the port answers. Migrations run before it opens, and the image's own healthcheck reports `unhealthy` while a long one is working (see 0.38.1).
-7. On a large table, `VACUUM (ANALYZE) events;` after a major.
+2. Confirm the image exists before pinning anything: `docker buildx imagetools inspect rustrak/rustrak-server:vX.Y.Z-postgres`. The git tag and the image come from different jobs: 0.39.1 was tagged at 16:49 and its image only appeared hours later, so a pin read off the tag list alone can name something that cannot be pulled.
+3. Pin the tag **and** its index digest in `compose.yml`, and set `last-checked-at` on that line to the day it was checked. The digest is what makes the pin immutable; a tag can be repushed.
+4. `docker pull` the tag and compare the digest Docker prints with the one pinned. A difference means the pin is wrong or the tag moved.
+5. `sh verify-upgrade.sh vOLD-postgres`. It seeds a throwaway stack on the old tag, ingests events, repins to what `compose.yml` holds, and asserts on the new release: migrations ran, nothing logged an error, the bootstrap file was read, the old account still signs in, the session cookie name is unchanged, project id, key and dsn are intact, `disabled_products` kept what it had, no event was lost, the new endpoints answer. It prints `UPGRADE CHECK PASSED` or names the check that failed, and touches neither the real stack nor the real data.
+6. `sh verify.sh`. It builds a throwaway stack from the committed files and asserts capabilities, read-only rootfs, network isolation, ingestion, dashboard, SMTP, health, and the exchange with `exim`.
+7. Dump, `docker compose up -d`, then read the startup log until the port answers. Migrations run before it opens, and the image's own healthcheck reports `unhealthy` while a long one is working (see 0.38.1).
+8. On a large table, `VACUUM (ANALYZE) events;` after a major.
 
 `rustrak.toml` moves with the image: the file is validated against the release reading it, so a product a release does not know is a startup error, not a warning. Rolling back to 0.37 with a file listing `metrics` gives `/etc/rustrak/rustrak.toml: line 18 (disabled_products): unknown variant 'metrics', expected one of …` and the container restarts on loop. Revert `rustrak.toml` with the image, or a rollback that should have worked will not start.
 
