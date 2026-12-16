@@ -17,8 +17,8 @@ services:
     # networks, which stop TCP but not DNS lookups.
     dns:
       - 127.0.0.1
-    # postgres:16-alpine, last-checked-at 2026-12-06
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    # postgres:16-alpine, last-checked-at 2026-12-16
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
     # Image's own postgres user; the bind mount must be owned by uid 70.
     user: "70:70"
     read_only: true
@@ -92,6 +92,11 @@ services:
       # cannot do, so only installing from a .rtp file is left. Packages live
       # in /data/plugins, inside the volume.
       RUSTRAK_PLUGIN_REGISTRY: "off"
+      # 0.39.1: no project stores the client's IP address, and the access log
+      # stops printing it. Off upstream so each project can decide; on here
+      # because ingestion is public. It applies to events ingested from now on:
+      # addresses already stored are untouched.
+      RUSTRAK_SCRUB_IP_ADDRESSES: "true"
       # Email alerts through the exim relay on the internal network.
       SMTP_HOST: smtp
       SMTP_PORT: "25"
@@ -169,8 +174,8 @@ services:
   #   docker compose --profile init run --rm init
   init:
     profiles: ["init"]
-    # postgres:16-alpine, last-checked-at 2026-12-06
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    # postgres:16-alpine, last-checked-at 2026-12-16
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
     user: "0:0"
     entrypoint: sh
     # It only touches the two bind mounts, so it gets no network at all. Without
