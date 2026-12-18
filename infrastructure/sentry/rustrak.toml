@@ -12,9 +12,11 @@ name = "phpMyAdmin"
 slug = "phpmyadmin"
 platform = "php"
 # Error reporting only: no scheduled check-ins, no AI agent spans, no
-# application metrics ("trace_metric" items, 0.38+). Add "logs" or
+# application metrics ("trace_metric" items, 0.38+), no session replays
+# (0.40+; recordings are files under REPLAY_STORAGE_PATH, and this container's
+# rootfs is read-only, so there is nowhere to put them). Add "logs" or
 # "performance" here to drop those too; "issues" cannot be disabled.
-disabled_products = ["crons", "agents", "metrics"]
+disabled_products = ["crons", "agents", "metrics", "replays"]
 
 # sentry_key is left out, so an existing project keeps its key and a fresh
 # instance gets a random one. To pin the DSN across rebuilds, paste the key the
