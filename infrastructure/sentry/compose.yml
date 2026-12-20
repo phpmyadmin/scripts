@@ -17,8 +17,8 @@ services:
     # networks, which stop TCP but not DNS lookups.
     dns:
       - 127.0.0.1
-    # postgres:16-alpine, last-checked-at 2026-12-16
-    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    # postgres:16-alpine, last-checked-at 2026-12-21
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     # Image's own postgres user; the bind mount must be owned by uid 70.
     user: "70:70"
     read_only: true
@@ -49,8 +49,8 @@ services:
     <<: *hardening
     dns:
       - 127.0.0.1
-    # rustrak/rustrak-server:v0.40.0-postgres, last-checked-at 2026-12-18
-    image: rustrak/rustrak-server:v0.40.0-postgres@sha256:72eeae9f7d7265b82e4460553f6d87d70bb96ff3da7ee3e6f2ec01158a507463
+    # rustrak/rustrak-server:v0.40.2-postgres, last-checked-at 2026-12-21
+    image: rustrak/rustrak-server:v0.40.2-postgres@sha256:80638652eef2620444599c285436c84f4d709be8e33390bbb3bd7ed3b5764028
     # distroless, already USER nonroot; repeated so the intent survives a base
     # image change.
     user: "65532:65532"
@@ -122,8 +122,8 @@ services:
   # to the internet: postgres and sentry answer on `mail`, and never dial out.
   smtp:
     <<: *hardening
-    # tianon/exim4, last-checked-at 2026-12-06
-    image: tianon/exim4@sha256:ade60f8f35cc603f0059d5f688aa19b9eb78807944bf55965f7674f9b13268bc
+    # tianon/exim4, last-checked-at 2026-12-21
+    image: tianon/exim4@sha256:b2692dc9590063d0f535354da1369fdb3ff2a37df6f451a1a0436dc9a4456704
     # The HELO name exim sends; it must be a name that resolves to this host.
     hostname: ${SMTP_HELO_HOSTNAME:?set SMTP_HELO_HOSTNAME in .env}
     # The entrypoint starts as root; the daemon it starts runs as Debian-exim
@@ -174,8 +174,8 @@ services:
   #   docker compose --profile init run --rm init
   init:
     profiles: ["init"]
-    # postgres:16-alpine, last-checked-at 2026-12-16
-    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    # postgres:16-alpine, last-checked-at 2026-12-21
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     user: "0:0"
     entrypoint: sh
     # It only touches the two bind mounts, so it gets no network at all. Without
