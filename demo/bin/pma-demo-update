@@ -150,6 +150,13 @@ for VARIANT_DATA in $VARIANTS ; do
     WEB_FOLDER="$WEB_STORAGE/$VARIANT_NAME"
     if [ -d "$WEB_FOLDER" ] ; then
         debugLog "Cleaning up $WEB_FOLDER"
+        # -f on tmp/ only: the web server creates its Twig cache there under
+        # its own user, so the folder holds directories we cannot write to and
+        # plain rm -r asks "remove write-protected directory .../tmp/twig?".
+        # The rest of $WEB_FOLDER is ours and is removed without force.
+        if [ -d "$WEB_FOLDER/tmp" ] ; then
+            rm -rf "$WEB_FOLDER/tmp"
+        fi
         rm -r "$WEB_FOLDER"
     fi
 
