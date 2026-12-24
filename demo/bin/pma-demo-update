@@ -155,6 +155,12 @@ for VARIANT_DATA in $VARIANTS ; do
             # they need their group adjusted before removal, chgrp fixes it
             chgrp "$WEB_GROUP" "$WEB_FOLDER/tmp/"
         fi
+        # -f: the Twig cache directories the web server created are
+        # 0755 www-data:www-data, so rm -r stops and asks "descend into
+        # write-protected directory ...?" on a terminal, fails without one.
+        if [ -d "$WEB_FOLDER/tmp" ] ; then
+            rm -rf "$WEB_FOLDER/tmp/"
+        fi
         rm -r "$WEB_FOLDER"
     fi
 
