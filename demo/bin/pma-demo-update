@@ -181,13 +181,15 @@ for VARIANT_DATA in $VARIANTS ; do
 
     debugLog "Changing group owner"
     # Apply permissions
-    chgrp -R "$WEB_GROUP" "$WEB_FOLDER"
+    # Skip the temp and cache trees: requests arriving while we deploy seed
+    # them as www-data, and chgrp/chmod on files we do not own fails.
+    find "$WEB_FOLDER" \( -path "$WEB_FOLDER/tmp" -o -path "$WEB_FOLDER/app/cache" \) -prune -o -exec chgrp "$WEB_GROUP" {} +
 
     # Apply permissions to files and folders
     debugLog "Changing permissions"
     # X applies execute/traverse only to directories,
     # so files get 0644 and directories get 0755.
-    chmod -R "u=rwX,g=rX,o=rX" "$WEB_FOLDER"
+    find "$WEB_FOLDER" \( -path "$WEB_FOLDER/tmp" -o -path "$WEB_FOLDER/app/cache" \) -prune -o -exec chmod "u=rwX,g=rX,o=rX" {} +
 
     debugLog "Making a temp directory"
     # Create writable tmp dir
