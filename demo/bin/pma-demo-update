@@ -152,8 +152,8 @@ for VARIANT_DATA in $VARIANTS ; do
         debugLog "Cleaning up $WEB_FOLDER"
         if [ -d "$WEB_FOLDER/tmp" ] ; then
             # the local user demo is part of $WEB_GROUP, but the files the web server wrote are www-data:www-data -rw-r--r--:
-            # they need their group adjusted before removal, chgrp fixes it
-            chgrp "$WEB_GROUP" "$WEB_FOLDER/tmp/"
+            # they need the group write bit before removal, chmod fixes it
+            chmod -R g+w "$WEB_FOLDER/tmp/"
         fi
         # -f: the Twig cache directories the web server created are
         # 0755 www-data:www-data, so rm -r stops and asks "descend into
