@@ -18,6 +18,7 @@ class Reports
     private const PROJECTS = [
         'github.com' => [
             'phpmyadmin/phpmyadmin',
+            'phpmyadmin/scripts',
             'phpmyadmin/docker',
             'phpmyadmin/website',
             'phpmyadmin/sql-parser',
